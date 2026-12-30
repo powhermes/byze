@@ -97,8 +97,13 @@ RPCHelpMan migratequantumcoins()
             const bool broadcast = request.params[3].isNull() || request.params[3].get_bool();
 
             // Legacy witness-v1 coins this wallet owns
+            // No coin control is passed, so the TRUC check (which reads the coin control)
+            // must be off: it runs for any wallet transaction still in the mempool, such
+            // as an earlier migration that has not confirmed yet.
+            CoinFilterParams coin_filter;
+            coin_filter.check_version_trucness = false;
             std::vector<COutput> legacy;
-            for (const COutput& out : AvailableCoins(*pwallet).All()) {
+            for (const COutput& out : AvailableCoins(*pwallet, /*coinControl=*/nullptr, /*feerate=*/std::nullopt, coin_filter).All()) {
                 int ver{-1};
                 std::vector<unsigned char> prog;
                 if (!out.txout.scriptPubKey.IsWitnessProgram(ver, prog) || ver != 1 || prog.size() != WITNESS_V1_TAPROOT_SIZE) continue;
