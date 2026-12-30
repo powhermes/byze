@@ -108,6 +108,23 @@ class StatelessPQTest(BitcoinTestFramework):
         assert_greater_than(legacy_before, 5)
         assert_greater_than(m["remaining"], 0)  # all other legacy coins (incl. legacy change) stay
 
+        self.log.info("Migrate again while the previous migration is still unconfirmed")
+        # v0.3.0 crashed the node here: the coin lister dereferenced a null coin control
+        # as soon as the wallet had a transaction in the mempool.
+        m2 = n0.migratequantumcoins("", 2)
+        assert m2["txid"] in n0.getrawmempool()
+        m3 = n0.migratequantumcoins("", 2)
+        assert_equal(m3["inputs"], 2)
+        assert_equal(m3["remaining"], m2["remaining"] - 2)
+        mempool = n0.getrawmempool()
+        assert m2["txid"] in mempool and m3["txid"] in mempool
+        in2 = {(v["txid"], v["vout"]) for v in n0.decoderawtransaction(n0.gettransaction(m2["txid"])["hex"])["vin"]}
+        in3 = {(v["txid"], v["vout"]) for v in n0.decoderawtransaction(n0.gettransaction(m3["txid"])["hex"])["vin"]}
+        assert not (in2 & in3), "two unconfirmed migrations spent the same coin"
+        self.generatetoaddress(n0, 1, legacy[1])
+        assert_equal(n0.gettransaction(m2["txid"])["confirmations"], 1)
+        assert_equal(n0.gettransaction(m3["txid"])["confirmations"], 1)
+
         self.log.info("Stateless addresses persist across a restart")
         z_balance = sum(x["amount"] for x in n0.listunspent(addresses=[z]))
         self.restart_node(0, extra_args=ARGS)
